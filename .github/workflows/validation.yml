@@ -41,11 +41,22 @@ jobs:
         shell: bash
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends python3-colcon-common-extensions python3-numpy python3-scipy
+          apt-get install -y --no-install-recommends python3-colcon-common-extensions python3-numpy python3-scipy python3-matplotlib python3-pil
       - name: Build and exercise both installed launch modes
         shell: bash
         run: |
           source /opt/ros/jazzy/setup.bash
           colcon build --symlink-install --event-handlers console_direct+
           source install/setup.bash
-          timeout 110s python3 tools/ros_launch_smoke.py
+          timeout 110s python3 tools/ros_launch_smoke.py --evidence-dir "$RUNNER_TEMP/ros-cartpole-trace"
+          python3 tools/render_telemetry.py "$RUNNER_TEMP/ros-cartpole-trace/lqr.csv" "$RUNNER_TEMP/ros-cartpole-trace/lqr.gif"
+      - name: Preserve measured simulation trace and animation
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ros-cartpole-telemetry
+          path: |
+            ${{ runner.temp }}/ros-cartpole-trace/lqr.csv
+            ${{ runner.temp }}/ros-cartpole-trace/lqr.gif
+            ${{ runner.temp }}/ros-cartpole-trace/pid.csv
+          if-no-files-found: error
+          retention-days: 14

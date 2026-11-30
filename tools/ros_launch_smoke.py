@@ -1,4 +1,5 @@
 """Bounded simulation-only integration smoke test for an installed Jazzy workspace."""
+import argparse
 import csv
 import math
 import os
@@ -21,7 +22,7 @@ def wait_for(node, predicate, seconds, message):
         raise AssertionError(message)
 
 
-def smoke(kind, directory):
+def smoke(kind, directory, capture=False):
     csv_path = directory / f"{kind}.csv"
     launch_log = directory / f"{kind}.log"
     with launch_log.open("w") as log:
@@ -53,6 +54,10 @@ def smoke(kind, directory):
                 assert future.result().success
             previous = len(states)
             wait_for(node, lambda: len(states) >= previous + 5, 5, "No state after reset")
+            if capture:
+                deadline = time.monotonic() + 3.0
+                while time.monotonic() < deadline:
+                    rclpy.spin_once(node, timeout_sec=0.05)
             assert all(len(s) == 4 and all(math.isfinite(v) for v in s) for s in states)
             assert all(math.isfinite(u) and abs(u) <= 30.0 + 1e-9 for u in forces)
             assert any(abs(u) > 1e-6 for u in forces), "No nonzero control output"
@@ -80,12 +85,22 @@ def smoke(kind, directory):
 
 
 if __name__ == "__main__":
-    with tempfile.TemporaryDirectory(prefix="cartpole-ros-") as temporary:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--evidence-dir", type=Path)
+    args = parser.parse_args()
+    def run(directory):
         for controller in ("lqr", "pid"):
             try:
-                smoke(controller, Path(temporary))
+                smoke(controller, directory, capture=args.evidence_dir is not None)
             except Exception:
-                log = Path(temporary) / f"{controller}.log"
+                log = directory / f"{controller}.log"
                 if log.exists():
                     print(log.read_text()[-5000:])
                 raise
+
+    if args.evidence_dir is None:
+        with tempfile.TemporaryDirectory(prefix="cartpole-ros-") as temporary:
+            run(Path(temporary))
+    else:
+        args.evidence_dir.mkdir(parents=True, exist_ok=False)
+        run(args.evidence_dir)
