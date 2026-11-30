@@ -7,6 +7,7 @@
     g: 9.81
     b: 0.1
     dt: 0.005
+    u_max: 30.0
 
 cartpole_sim:
   ros__parameters:
@@ -18,7 +19,6 @@ cartpole_sim:
 
 cartpole_controller:
   ros__parameters:
-    u_max: 30.0
     lqr_q_diag: [1.0, 1.0, 10.0, 1.0]
     lqr_r: 0.1
     pid_kp: 60.0

@@ -4,6 +4,7 @@ Abone: /cartpole/state, /cartpole/force
 Parametre `output_file`: CSV yolu (varsayılan /tmp/cartpole_log.csv)
 """
 import csv
+import math
 
 import rclpy
 from rclpy.node import Node
@@ -25,9 +26,12 @@ class LoggerNode(Node):
         self.get_logger().info(f"Kayıt dosyası: {path}")
 
     def on_force(self, msg: Float64):
-        self.force = float(msg.data)
+        if math.isfinite(msg.data):
+            self.force = float(msg.data)
 
     def on_state(self, msg: Float64MultiArray):
+        if len(msg.data) != 4 or not all(math.isfinite(v) for v in msg.data):
+            return
         now = self.get_clock().now().nanoseconds * 1e-9
         if self.t0 is None:
             self.t0 = now

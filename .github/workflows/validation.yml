@@ -1,0 +1,51 @@
+name: Numerical and ROS integration validation
+on:
+  push:
+    branches: [main, 'docs/portfolio-readiness']
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+      MPLBACKEND: Agg
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Run scoped validation
+        run: |
+          python3 -m pip install numpy scipy pytest
+          cd src/cartpole_ros
+          python3 -m pytest -q
+  ros-integration:
+    runs-on: ubuntu-24.04
+    container: ros:jazzy
+    timeout-minutes: 12
+    env:
+      ROS_DOMAIN_ID: '73'
+      ROS_AUTOMATIC_DISCOVERY_RANGE: LOCALHOST
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install workspace tools
+        shell: bash
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends python3-colcon-common-extensions python3-numpy python3-scipy
+      - name: Build and exercise both installed launch modes
+        shell: bash
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          colcon build --symlink-install --event-handlers console_direct+
+          source install/setup.bash
+          timeout 110s python3 tools/ros_launch_smoke.py
