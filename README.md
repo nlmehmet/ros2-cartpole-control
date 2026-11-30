@@ -47,6 +47,16 @@ python3 -m pytest -q
 
 The existing tests check equilibrium, linearization, open-loop instability, LQR stability and closed-loop recovery in the numerical model. They do not launch ROS nodes or test DDS.
 
+## ROS integration smoke test
+
+The hosted CI also builds the Jazzy workspace in its ROS container and exercises the installed LQR and PID launches. From a built and sourced workspace, in an isolated ROS domain:
+
+```bash
+ROS_DOMAIN_ID=73 ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST python3 tools/ros_launch_smoke.py
+```
+
+This smoke test checks node discovery, finite state and bounded force messages, push/reset service responses, CSV structure and process shutdown. It does not establish real-time performance, physical hardware safety or numerical convergence of the distributed feedback loop.
+
 ## Limitations
 
-Simulation only; assumes full-state measurement. Wall-clock timers, one-step feedback delay, hand-tuned gains and single-run comparisons limit conclusions. ROS runtime, hardware and real-time performance require separate verification. The package declares MIT in metadata; a repository-wide license file and maintainer contact still require confirmation.
+Simulation only; assumes full-state measurement. Wall-clock timers, one-step feedback delay, hand-tuned gains and single-run comparisons limit conclusions. The runtime smoke test is separate from numerical stability checks; hardware and real-time performance require further verification. The package declares MIT in metadata; a repository-wide license file and maintainer contact still require confirmation.

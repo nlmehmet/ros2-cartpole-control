@@ -24,6 +24,7 @@ class SimNode(Node):
         self.declare_parameter("dt", 0.005)
         self.declare_parameter("initial_angle_deg", 10.0)
         self.declare_parameter("track_limit", 2.4)
+        self.declare_parameter("u_max", 30.0)
         self.declare_parameter("push_force", 15.0)
         self.declare_parameter("push_duration", 0.2)
         self.declare_parameter("wait_for_controller", True)
@@ -31,6 +32,9 @@ class SimNode(Node):
         self.p = Params(*(self.get_parameter(n).value for n in ("M", "m", "l", "g", "b")))
         self.dt = float(self.get_parameter("dt").value)
         self.track = float(self.get_parameter("track_limit").value)
+        self.u_max = float(self.get_parameter("u_max").value)
+        if not all(math.isfinite(v) and v > 0 for v in (self.dt, self.track, self.u_max)):
+            raise ValueError("dt, track_limit and u_max must be finite and positive")
         self.push_force = float(self.get_parameter("push_force").value)
         self.push_duration = float(self.get_parameter("push_duration").value)
 
@@ -53,7 +57,11 @@ class SimNode(Node):
         return np.array([0.0, 0.0, th0, 0.0])
 
     def on_force(self, msg: Float64):
-        self.force = float(msg.data)
+        value = float(msg.data)
+        if not math.isfinite(value):
+            self.get_logger().warning("Ignoring non-finite force")
+            return
+        self.force = float(np.clip(value, -self.u_max, self.u_max))
         if self.wait:
             self.wait = False
             self.get_logger().info("Denetleyici bağlandı, simülasyon başlıyor.")
@@ -80,7 +88,12 @@ class SimNode(Node):
             if self.push_left > 0.0:
                 u += self.push_force
                 self.push_left -= self.dt
-            self.state = rk4_step(self.state, u, self.p, self.dt)
+            next_state = rk4_step(self.state, u, self.p, self.dt)
+            if not np.isfinite(next_state).all():
+                self.failed = True
+                self.get_logger().error("Non-finite simulated state; reset required")
+                return
+            self.state = next_state
             if abs(self.state[2]) > math.pi / 2 or abs(self.state[0]) > self.track:
                 self.failed = True
                 self.get_logger().error(

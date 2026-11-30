@@ -30,6 +30,8 @@ class ControllerNode(Node):
         p = Params(*(self.get_parameter(n).value for n in ("M", "m", "l", "g", "b")))
         self.dt = float(self.get_parameter("dt").value)
         self.u_max = float(self.get_parameter("u_max").value)
+        if not all(np.isfinite(v) and v > 0 for v in (self.dt, self.u_max)):
+            raise ValueError("dt and u_max must be finite and positive")
         kind = str(self.get_parameter("controller_type").value).lower()
 
         if kind == "lqr":
@@ -50,10 +52,15 @@ class ControllerNode(Node):
 
     def on_state(self, msg: Float64MultiArray):
         state = np.array(msg.data, dtype=float)
-        if state.shape != (4,):
-            self.get_logger().warn(f"Beklenmeyen durum boyutu: {state.shape}")
+        if state.shape != (4,) or not np.isfinite(state).all():
+            self.get_logger().warning("Ignoring malformed or non-finite state")
             return
-        u = float(np.clip(self.controller.compute(state, self.dt), -self.u_max, self.u_max))
+        requested = float(self.controller.compute(state, self.dt))
+        if not np.isfinite(requested):
+            self.controller.reset()
+            self.get_logger().warning("Ignoring non-finite controller output")
+            return
+        u = float(np.clip(requested, -self.u_max, self.u_max))
         out = Float64()
         out.data = u
         self.force_pub.publish(out)
