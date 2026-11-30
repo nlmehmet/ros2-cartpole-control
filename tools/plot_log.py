@@ -3,6 +3,9 @@
     python3 tools/plot_log.py /tmp/cartpole_log.csv results/lqr_run.png
 """
 import csv
+import errno
+import io
+import os
 import sys
 
 import matplotlib
@@ -35,6 +38,17 @@ def main(csv_path, out_path):
 
     t, theta, x, force = (col(k) for k in required_columns)
 
+    requested_path = os.fsdecode(out_path)
+    save_path = requested_path
+    output_format = os.path.splitext(requested_path)[1][1:]
+    if not output_format:
+        output_format = matplotlib.rcParams["savefig.format"]
+        save_path = f"{requested_path.rstrip('.')}.{output_format}"
+
+    for path in (requested_path, save_path):
+        if os.path.lexists(path):
+            raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), path)
+
     fig, ax = plt.subplots(3, 1, figsize=(8, 7), sharex=True)
     try:
         ax[0].plot(t, np.rad2deg(theta))
@@ -46,7 +60,10 @@ def main(csv_path, out_path):
         for a in ax:
             a.grid(alpha=0.3)
         fig.tight_layout()
-        fig.savefig(out_path, dpi=150)
+        with io.BytesIO() as rendered:
+            fig.savefig(rendered, format=output_format, dpi=150)
+            with open(save_path, "xb") as output:
+                output.write(rendered.getvalue())
     finally:
         plt.close(fig)
     print(f"Kaydedildi: {out_path}")
