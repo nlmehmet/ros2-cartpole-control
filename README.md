@@ -1,5 +1,9 @@
 # ROS 2 Cart-Pole Control
 
+[![ROS Jazzy validation](https://github.com/nlmehmet/ros2-cartpole-control/actions/workflows/validation.yml/badge.svg?branch=main)](https://github.com/nlmehmet/ros2-cartpole-control/actions/workflows/validation.yml)
+
+[Verified development CI](https://github.com/nlmehmet/ros2-cartpole-control/actions/runs/46373630909) · Current main status is shown by the badge.
+
 A ROS 2 Jazzy implementation of a nonlinear cart-pole simulation with LQR and PID feedback control. The project builds on the standalone [numerical control study](https://github.com/nlmehmet/cartpole-balance-control).
 
 [Original Turkish documentation](README.tr.md)
@@ -36,7 +40,7 @@ ros2 launch cartpole_ros cartpole.launch.py
 ros2 launch cartpole_ros cartpole.launch.py controller:=pid
 ```
 
-See the Turkish guide for topic inspection, push/reset services, and CSV plotting.
+See the Turkish guide for topic inspection and push/reset services. The current plot tool validates CSV data and refuses to overwrite existing output; use a fresh path.
 
 ## Numerical tests without ROS
 
