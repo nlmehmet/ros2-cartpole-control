@@ -1,0 +1,26 @@
+name: Numerical checks without ROS
+on:
+  push:
+    branches: [main, 'docs/portfolio-readiness']
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+      MPLBACKEND: Agg
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Run scoped validation
+        run: |
+          python3 -m pip install numpy scipy pytest
+          cd src/cartpole_ros
+          python3 -m pytest -q
