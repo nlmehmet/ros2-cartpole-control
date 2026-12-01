@@ -1,0 +1,52 @@
+name: Preserve verified ROS telemetry
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/preserve-telemetry.yml']
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: write
+jobs:
+  preserve:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: nlmehmet/ros2-cartpole-control
+      BRANCH: evidence/ros-46500367530
+    steps:
+      - name: Retrieve immutable verified artifact
+        run: |
+          set -euo pipefail
+          gh api "repos/$REPO/actions/artifacts/15418375565/zip" > "$RUNNER_TEMP/trace.zip"
+          echo "5c1b09e01ff99ab77ea42330586b3304e544499b4970dd70c2b2d4a3bf8795b0  $RUNNER_TEMP/trace.zip" | sha256sum -c -
+          python3 - <<'PY'
+          import base64,csv,io,json,math,os,pathlib,zipfile
+          d=pathlib.Path(os.environ["RUNNER_TEMP"])
+          files={}
+          with zipfile.ZipFile(d/"trace.zip") as z:
+              for info in z.infolist():
+                  if info.is_dir(): continue
+                  name=pathlib.PurePosixPath(info.filename).name
+                  assert name in {"lqr.csv","pid.csv","lqr.gif"} and name not in files
+                  assert 0<info.file_size<3000000
+                  files[name]=z.read(info)
+          assert set(files)=={"lqr.csv","pid.csv","lqr.gif"}, list(files)
+          for name,count in [("lqr.csv",654),("pid.csv",602)]:
+              rows=list(csv.reader(io.StringIO(files[name].decode())))
+              assert rows[0]==["t","x","x_dot","theta","theta_dot","force"]
+              assert len(rows)==count+1
+              assert all(len(r)==6 and all(math.isfinite(float(v)) for v in r) for r in rows[1:])
+          assert files["lqr.gif"][:6] in (b"GIF87a",b"GIF89a") and files["lqr.gif"][-1:]==b";"
+          for name,data in files.items():
+              (d/(name+".json")).write_text(json.dumps({"message":"Preserve verified ROS simulation artifact","content":base64.b64encode(data).decode(),"branch":os.environ["BRANCH"]}))
+          PY
+      - name: Store reviewed outputs on evidence branch
+        run: |
+          set -euo pipefail
+          sha="$(gh api "repos/$REPO/git/ref/heads/main" --jq .object.sha)"
+          gh api --method POST "repos/$REPO/git/refs" -f "ref=refs/heads/$BRANCH" -f "sha=$sha" --jq .ref
+          for name in lqr.csv pid.csv lqr.gif; do
+            gh api --method PUT "repos/$REPO/contents/docs/media/$name" --input "$RUNNER_TEMP/$name.json" --jq .commit.sha
+          done
