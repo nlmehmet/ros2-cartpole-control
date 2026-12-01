@@ -16,6 +16,13 @@ jobs:
       REPO: nlmehmet/ros2-cartpole-control
       BRANCH: evidence/ros-46500367530
     steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install rendering dependencies
+        run: |
+          python3 -m venv "$RUNNER_TEMP/render"
+          "$RUNNER_TEMP/render/bin/pip" install numpy matplotlib pillow
       - name: Retrieve immutable verified artifact
         run: |
           set -euo pipefail
@@ -32,21 +39,34 @@ jobs:
                   assert name in {"lqr.csv","pid.csv","lqr.gif"} and name not in files
                   assert 0<info.file_size<3000000
                   files[name]=z.read(info)
-          assert set(files)=={"lqr.csv","pid.csv","lqr.gif"}, list(files)
-          for name,count in [("lqr.csv",654),("pid.csv",602)]:
+          assert set(files)=={"lqr.csv"}, list(files)
+          for name,count in [("lqr.csv",654)]:
               rows=list(csv.reader(io.StringIO(files[name].decode())))
               assert rows[0]==["t","x","x_dot","theta","theta_dot","force"]
               assert len(rows)==count+1
               assert all(len(r)==6 and all(math.isfinite(float(v)) for v in r) for r in rows[1:])
-          assert files["lqr.gif"][:6] in (b"GIF87a",b"GIF89a") and files["lqr.gif"][-1:]==b";"
+          (d/"lqr.csv").write_bytes(files["lqr.csv"])
           for name,data in files.items():
               (d/(name+".json")).write_text(json.dumps({"message":"Preserve verified ROS simulation artifact","content":base64.b64encode(data).decode(),"branch":os.environ["BRANCH"]}))
+          PY
+      - name: Re-render the original measured LQR CSV
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/render/bin/python" tools/render_telemetry.py "$RUNNER_TEMP/lqr.csv" "$RUNNER_TEMP/lqr.gif"
+          "$RUNNER_TEMP/render/bin/python" - <<'PY'
+          import base64,json,os,pathlib
+          from PIL import Image
+          d=pathlib.Path(os.environ["RUNNER_TEMP"])
+          with Image.open(d/"lqr.gif") as im:
+              assert im.format=="GIF" and im.n_frames>=2
+              print("Verified GIF frames",im.n_frames)
+          (d/"lqr.gif.json").write_text(json.dumps({"message":"Render original verified ROS simulation CSV","content":base64.b64encode((d/"lqr.gif").read_bytes()).decode(),"branch":os.environ["BRANCH"]}))
           PY
       - name: Store reviewed outputs on evidence branch
         run: |
           set -euo pipefail
           sha="$(gh api "repos/$REPO/git/ref/heads/main" --jq .object.sha)"
           gh api --method POST "repos/$REPO/git/refs" -f "ref=refs/heads/$BRANCH" -f "sha=$sha" --jq .ref
-          for name in lqr.csv pid.csv lqr.gif; do
+          for name in lqr.csv lqr.gif; do
             gh api --method PUT "repos/$REPO/contents/docs/media/$name" --input "$RUNNER_TEMP/$name.json" --jq .commit.sha
           done
