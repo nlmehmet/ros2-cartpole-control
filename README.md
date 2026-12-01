@@ -23,6 +23,20 @@ The simulator publishes `/cartpole/state` as a Float64MultiArray in the order x,
 
 ## Demonstration
 
+![Measured ROS LQR cart-pole telemetry animation](docs/media/lqr.gif)
+
+The animation is reconstructed from the **654 recorded LQR state samples** in the passing [ROS Jazzy integration run](https://github.com/nlmehmet/ros2-cartpole-control/actions/runs/46500367530). It contains 80 frames and is not Gazebo GUI footage or physical hardware. The original archived [CSV data](docs/media/lqr.csv) is retained. The downloaded CI artifact contained only the LQR CSV; the GIF was re-rendered using the repository's `tools/render_telemetry.py`. The PID launch test also passed (602 CSV rows reported by CI), but the original PID CSV was not in the archived artifact.
+
+Reproduce the animation from the recorded data with NumPy, Matplotlib and Pillow:
+
+```bash
+python3 tools/render_telemetry.py docs/media/lqr.csv /tmp/cartpole-demo.gif
+```
+
+Choose a fresh output path. This diagnostic trace is not a comparative controller benchmark.
+
+## Historical plots
+
 ![LQR run](results/lqr_run.png)
 ![PID run](results/pid_run.png)
 
